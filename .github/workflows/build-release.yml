@@ -1,0 +1,120 @@
+name: Build Play Store Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build Signed AAB & APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK (API 36 & Build-Tools 36.0.0)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
+      - name: Configure release signing keystore from secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > upload-keystore.jks
+            cat > keystore.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release upload keystore configured from GitHub Secrets."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing secrets missing — building UNSIGNED release AAB/APK. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD in repository secrets to produce Play Store-signed bundles."
+          fi
+
+      - name: Build Play Store AAB & Release APK
+        run: ./gradlew bundleRelease assembleRelease --no-daemon --stacktrace
+
+      - name: Verify signed artifacts
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          echo "=== Verifying AAB ==="
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+          echo "=== Verifying APK ==="
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          echo "=== APK Badging ==="
+          "${ANDROID_HOME}/build-tools/36.0.0/aapt2" dump badging app/build/outputs/apk/release/app-release.apk | grep -E "package:|sdkVersion:|targetSdkVersion:|application-label:|uses-gl-es:|uses-permission:"
+
+      - name: List output files
+        run: |
+          ls -lh app/build/outputs/bundle/release/
+          ls -lh app/build/outputs/apk/release/
+
+      - name: Upload Play Store AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-crawler-3d-playstore-aab
+          path: app/build/outputs/bundle/release/*.aab
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-crawler-3d-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Upload Play Store storefront assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-crawler-3d-playstore-assets
+          path: playstore_assets/*.png
+          retention-days: 90
+
+      - name: Attach release files to GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/release/*.apk
+            playstore_assets/*.png
+          generate_release_notes: true
+
+      - name: Clean up decoded signing files
+        if: always()
+        run: rm -f upload-keystore.jks keystore.properties

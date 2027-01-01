@@ -1,0 +1,19 @@
+# Build outputs
+build/
+app/build/
+.gradle/
+*.aab
+*.apk
+
+# Local environment & signing secrets (NEVER commit!)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
