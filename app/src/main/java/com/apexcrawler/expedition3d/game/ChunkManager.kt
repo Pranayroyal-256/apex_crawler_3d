@@ -56,6 +56,7 @@ class ChunkManager {
     var garagePadMesh: Mesh? = null
     var mountainRingMesh: Mesh? = null
     var skyDomeMesh: Mesh? = null
+    var contactShadowMesh: Mesh? = null
 
     fun initStaticMeshes() {
         // High-detail beveled red jerrycan with handle + brass spout + emissive fuel stripe
@@ -150,6 +151,18 @@ class ChunkManager {
             }
             skyDomeMesh = mb.build()
         }
+
+        // Soft Contact Ambient Occlusion shadow quad underneath vehicle
+        run {
+            val mb = MeshBuilder(16)
+            val hw = 1.65f; val hl = 2.65f
+            val a = mb.vertex(-hw, 0f, -hl, 0f, 1f, 0f, 0f, 0f, 0.0f, 0.0f, 0.0f, 0.56f)
+            val b = mb.vertex( hw, 0f, -hl, 0f, 1f, 0f, 1f, 0f, 0.0f, 0.0f, 0.0f, 0.56f)
+            val c = mb.vertex( hw, 0f,  hl, 0f, 1f, 0f, 1f, 1f, 0.0f, 0.0f, 0.0f, 0.56f)
+            val d = mb.vertex(-hw, 0f,  hl, 0f, 1f, 0f, 0f, 1f, 0.0f, 0.0f, 0.0f, 0.56f)
+            mb.quad(a, d, c, b)
+            contactShadowMesh = mb.build()
+        }
     }
 
     fun update(centerZ: Float) {
@@ -179,12 +192,13 @@ class ChunkManager {
         garagePadMesh?.destroy(); garagePadMesh = null
         mountainRingMesh?.destroy(); mountainRingMesh = null
         skyDomeMesh?.destroy(); skyDomeMesh = null
+        contactShadowMesh?.destroy(); contactShadowMesh = null
     }
 
     private fun buildChunk(chunkId: Int): TerrainChunk {
         val z0 = chunkId * CHUNK_LEN
-        val segZ = 18
-        val segX = 16
+        val segZ = 22
+        val segX = 18
         val stride = segX + 1
 
         val posX = FloatArray((segZ + 1) * stride)
@@ -329,30 +343,62 @@ class ChunkManager {
         val mkG = intToG(bMid.markerColor)
         val mkB = intToB(bMid.markerColor)
 
-        // Glowing roadside cliff guideposts every 10.5m
-        var mz = z0 + 5.25f
+        // Overhead steel Biome Welcome Gantry Arch right at each biome entrance!
+        val zEnd = z0 + CHUNK_LEN
+        val archBiomeIdx = floor(zEnd / BIOME_LENGTH_Z).toInt()
+        val archZ = archBiomeIdx * BIOME_LENGTH_Z
+        if (archBiomeIdx >= 1 && archZ >= z0 && archZ < zEnd) {
+            val acx = WorldGenerator.getRoadCenterX(archZ)
+            val ahw = WorldGenerator.getRoadWidthAtZ(archZ) * 0.5f + 0.35f
+            val ayL = WorldGenerator.getRoadHeight(archZ, -ahw)
+            val ayR = WorldGenerator.getRoadHeight(archZ, ahw)
+            val topY = maxOf(ayL, ayR) + 6.8f
+            val ab = BIOMES[archBiomeIdx % BIOMES.size]
+            val ar = intToR(ab.markerColor); val ag = intToG(ab.markerColor); val abC = intToB(ab.markerColor)
+            // Twin steel lattice columns
+            pb.addBox(acx - ahw, (ayL + topY) * 0.5f, archZ, 0.45f, topY - ayL, 0.45f, 0.16f, 0.19f, 0.23f, 1f, 0.35f, 0.80f)
+            pb.addBox(acx + ahw, (ayR + topY) * 0.5f, archZ, 0.45f, topY - ayR, 0.45f, 0.16f, 0.19f, 0.23f, 1f, 0.35f, 0.80f)
+            // Overhead gantry truss beam + glowing LED accent stripe!
+            pb.addBox(acx, topY, archZ, ahw * 2f + 0.9f, 0.92f, 0.72f, 0.13f, 0.16f, 0.21f, 1f, 0.32f, 0.82f)
+            pb.addBox(acx, topY - 0.14f, archZ - 0.39f, ahw * 1.85f, 0.24f, 0.08f, ar, ag, abC, 1f, 0.15f, 0.1f, 3.8f)
+            pb.addBox(acx, topY + 0.38f, archZ - 0.39f, ahw * 1.85f, 0.14f, 0.08f, ar, ag, abC, 1f, 0.15f, 0.1f, 2.8f)
+            // Twin vertical glowing strip beacons on columns
+            pb.addBox(acx - ahw, (ayL + topY) * 0.5f, archZ - 0.26f, 0.14f, topY - ayL - 1.2f, 0.08f, ar, ag, abC, 1f, 0.15f, 0.1f, 2.6f)
+            pb.addBox(acx + ahw, (ayR + topY) * 0.5f, archZ - 0.26f, 0.14f, topY - ayR - 1.2f, 0.08f, ar, ag, abC, 1f, 0.15f, 0.1f, 2.6f)
+        }
+
+        // Glowing roadside cliff guideposts + connected steel guardrail cables every 8.4m
+        var mz = z0 + 4.2f
+        val railStep = 8.4f
         while (mz < z0 + CHUNK_LEN) {
             val cx = WorldGenerator.getRoadCenterX(mz)
             val hw = WorldGenerator.getRoadWidthAtZ(mz) * 0.5f
+            val nextMz = mz + railStep
+            val nextCx = WorldGenerator.getRoadCenterX(nextMz)
+            val nextHw = WorldGenerator.getRoadWidthAtZ(nextMz) * 0.5f
             for (side in -1..1 step 2) {
                 val xOff = side * (hw - 0.14f)
                 val py = WorldGenerator.getRoadHeight(mz, xOff)
                 // Dark steel post
-                pb.addBox(cx + xOff, py + 0.52f, mz, 0.16f, 1.05f, 0.16f, 0.18f, 0.21f, 0.25f, 1f, 0.45f, 0.72f)
+                pb.addBox(cx + xOff, py + 0.52f, mz, 0.17f, 1.05f, 0.17f, 0.18f, 0.21f, 0.26f, 1f, 0.42f, 0.74f)
                 // Bright glowing reflective beacon top
-                pb.addBox(cx + xOff, py + 1.08f, mz, 0.24f, 0.34f, 0.24f, mkR, mkG, mkB, 1f, 0.2f, 0.1f, 2.4f)
+                pb.addBox(cx + xOff, py + 1.08f, mz, 0.25f, 0.36f, 0.25f, mkR, mkG, mkB, 1f, 0.18f, 0.1f, 2.8f)
+                // Thin steel guardrail pipe connecting posts along outer edge
+                val nxOff = side * (nextHw - 0.14f)
+                val npy = WorldGenerator.getRoadHeight(nextMz, nxOff)
+                pb.addPipe(cx + xOff, py + 0.56f, mz, nextCx + nxOff, npy + 0.56f, nextMz, 0.045f, 5, 0.54f, 0.58f, 0.64f, 0.35f, 0.80f)
                 // Expedition prayer flags on Everest!
                 if (bMid.id == "everest" && side == 1) {
-                    val fCol = ((mz.toInt() / 10) % 3)
+                    val fCol = ((mz.toInt() / 8) % 3)
                     val (fr, fg, fb) = when (fCol) {
                         0 -> Triple(0.95f, 0.25f, 0.22f)
                         1 -> Triple(0.98f, 0.80f, 0.16f)
                         else -> Triple(0.18f, 0.62f, 0.98f)
                     }
-                    pb.addBox(cx + xOff - 0.35f, py + 1.32f, mz, 0.46f, 0.24f, 0.04f, fr, fg, fb, 1f, 0.85f, 0.0f, 0.15f)
+                    pb.addBox(cx + xOff - 0.35f, py + 1.32f, mz, 0.46f, 0.24f, 0.04f, fr, fg, fb, 1f, 0.85f, 0.0f, 0.18f)
                 }
             }
-            mz += 10.5f
+            mz += railStep
         }
 
         // Boulders on the road & verges
@@ -382,8 +428,8 @@ class ChunkManager {
             boulders.add(BoulderCollider(rx, rz, rad * 0.74f))
         }
 
-        // Biome-specific scenic roadside props outside the cliff edge!
-        val propCount = 7
+        // Lush biome-specific scenic roadside props outside the cliff edge!
+        val propCount = 10
         for (i in 0 until propCount) {
             val seed = chunkId * 41f + i * 13.9f
             val pz = z0 + 3f + WorldGenerator.hash1(seed) * (CHUNK_LEN - 6f)

@@ -28,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.apexcrawler.expedition3d.R
 import com.apexcrawler.expedition3d.audio.EngineAudio
@@ -40,12 +41,16 @@ import com.apexcrawler.expedition3d.game.FailType
 import com.apexcrawler.expedition3d.game.GameCallbacks
 import com.apexcrawler.expedition3d.game.GameEngine
 import com.apexcrawler.expedition3d.game.GameMode
+import com.apexcrawler.expedition3d.game.GameSettings
 import com.apexcrawler.expedition3d.game.HudSnapshot
 import com.apexcrawler.expedition3d.game.PAINT_COLORS
 import com.apexcrawler.expedition3d.game.SUSPENSIONS
 import com.apexcrawler.expedition3d.game.TIRES
 import com.apexcrawler.expedition3d.game.VehicleConfig
 import java.util.Locale
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 
 class MainActivity : AppCompatActivity(), GameCallbacks {
 
@@ -56,7 +61,9 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var cfg = VehicleConfig()
+    private var settings = GameSettings()
     private var garageTab = "build"
+    private var editingLayout = false
     private val camNames = arrayOf("CHASE", "HOOD", "ORBIT")
 
     // Cached UI refs
@@ -65,6 +72,8 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
     private lateinit var btnCamera: View
     private lateinit var tvCamLabel: TextView
     private lateinit var btnReset: View
+    private lateinit var btnPause: View
+    private lateinit var btnSettings: View
     private lateinit var ivSoundIcon: ImageView
     private lateinit var driveHud: View
     private lateinit var garagePanel: View
@@ -72,10 +81,38 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
     private lateinit var tvGarageBest: TextView
     private lateinit var garageControls: LinearLayout
     private lateinit var failModal: View
+    private lateinit var pauseModal: View
+    private lateinit var pauseTitle: TextView
+    private lateinit var pauseActionRow: View
+    private lateinit var btnPauseContinue: View
+    private lateinit var editLayoutBar: View
     private lateinit var biomeBanner: View
     private lateinit var bannerSub: TextView
     private lateinit var bannerTitle: TextView
     private lateinit var tvFloatPopup: TextView
+
+    // Touch Control Views (customizable size, opacity, layout & drag position!)
+    private lateinit var steerGroup: LinearLayout
+    private lateinit var pedalGroup: LinearLayout
+    private lateinit var btnLeft: View
+    private lateinit var btnRight: View
+    private lateinit var btnGas: View
+    private lateinit var btnBrake: View
+    private lateinit var btnNos: View
+
+    // Settings controls inside Pause modal
+    private lateinit var btnGfxBalanced: TextView
+    private lateinit var btnGfxHigh: TextView
+    private lateinit var btnGfxUltra: TextView
+    private lateinit var btnSetShadows: TextView
+    private lateinit var btnSetAudio: TextView
+    private lateinit var btnSetHaptics: TextView
+    private lateinit var btnSetCam: TextView
+    private lateinit var tvBtnSizeVal: TextView
+    private lateinit var seekBtnSize: SeekBar
+    private lateinit var tvBtnAlphaVal: TextView
+    private lateinit var seekBtnAlpha: SeekBar
+    private lateinit var btnSetHand: TextView
 
     private lateinit var tabBuild: TextView
     private lateinit var tabPower: TextView
@@ -121,6 +158,39 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
         tvFloatPopup.visibility = View.GONE
     }
 
+    /** Hardware 4x MSAA EGLConfigChooser with graceful fallback to standard 24-bit depth */
+    private class MsaaConfigChooser : GLSurfaceView.EGLConfigChooser {
+        override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+            val numCfg = IntArray(1)
+            val msaaAttribs = intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, 0x0040, // EGL_OPENGL_ES3_BIT
+                EGL10.EGL_RED_SIZE, 8,
+                EGL10.EGL_GREEN_SIZE, 8,
+                EGL10.EGL_BLUE_SIZE, 8,
+                EGL10.EGL_ALPHA_SIZE, 8,
+                EGL10.EGL_DEPTH_SIZE, 24,
+                EGL10.EGL_SAMPLE_BUFFERS, 1,
+                EGL10.EGL_SAMPLES, 4,
+                EGL10.EGL_NONE
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            if (egl.eglChooseConfig(display, msaaAttribs, configs, 1, numCfg) && numCfg[0] > 0 && configs[0] != null) {
+                return configs[0]!!
+            }
+            val fallbackAttribs = intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, 0x0040,
+                EGL10.EGL_RED_SIZE, 8,
+                EGL10.EGL_GREEN_SIZE, 8,
+                EGL10.EGL_BLUE_SIZE, 8,
+                EGL10.EGL_ALPHA_SIZE, 8,
+                EGL10.EGL_DEPTH_SIZE, 24,
+                EGL10.EGL_NONE
+            )
+            egl.eglChooseConfig(display, fallbackAttribs, configs, 1, numCfg)
+            return configs[0] ?: throw IllegalStateException("No compatible GLES 3.0 EGLConfig found")
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,15 +200,17 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
 
         prefs = getSharedPreferences("apex_crawler_prefs", Context.MODE_PRIVATE)
         cfg = VehicleConfig.loadFrom(prefs)
+        settings = GameSettings.loadFrom(prefs)
 
         bindViews()
 
         engine = GameEngine(audio, this)
         engine.bestDistKm = prefs.getFloat("best_dist_km", 0f)
         engine.applyConfig(cfg)
+        applySettingsToEngineAndAudio()
 
         glView.setEGLContextClientVersion(3)
-        glView.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        glView.setEGLConfigChooser(MsaaConfigChooser())
         glView.preserveEGLContextOnPause = true
         glView.setRenderer(engine)
         glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
@@ -163,8 +235,22 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
             } else false
         }
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    editingLayout -> exitEditLayout()
+                    pauseModal.visibility == View.VISIBLE -> closePauseModal()
+                    engine.mode == GameMode.DRIVE && failModal.visibility != View.VISIBLE -> openPauseModal(true)
+                    else -> finish()
+                }
+            }
+        })
+
         wireTopBarAndGarage()
+        wirePauseAndSettings()
         wireDriveControls()
+        applyButtonCustomization()
+        syncSettingsUi()
         renderGarageControls()
         updateGarageStats()
         setMode(GameMode.GARAGE)
@@ -177,6 +263,8 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
         btnCamera = findViewById(R.id.btnCamera)
         tvCamLabel = findViewById(R.id.tvCamLabel)
         btnReset = findViewById(R.id.btnReset)
+        btnPause = findViewById(R.id.btnPause)
+        btnSettings = findViewById(R.id.btnSettings)
         ivSoundIcon = findViewById(R.id.ivSoundIcon)
         driveHud = findViewById(R.id.driveHud)
         garagePanel = findViewById(R.id.garagePanel)
@@ -184,10 +272,36 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
         tvGarageBest = findViewById(R.id.tvGarageBest)
         garageControls = findViewById(R.id.garageControls)
         failModal = findViewById(R.id.failModal)
+        pauseModal = findViewById(R.id.pauseModal)
+        pauseTitle = findViewById(R.id.pauseTitle)
+        pauseActionRow = findViewById(R.id.pauseActionRow)
+        btnPauseContinue = findViewById(R.id.btnPauseContinue)
+        editLayoutBar = findViewById(R.id.editLayoutBar)
         biomeBanner = findViewById(R.id.biomeBanner)
         bannerSub = findViewById(R.id.bannerSub)
         bannerTitle = findViewById(R.id.bannerTitle)
         tvFloatPopup = findViewById(R.id.tvFloatPopup)
+
+        steerGroup = findViewById(R.id.steerGroup)
+        pedalGroup = findViewById(R.id.pedalGroup)
+        btnLeft = findViewById(R.id.btnLeft)
+        btnRight = findViewById(R.id.btnRight)
+        btnGas = findViewById(R.id.btnGas)
+        btnBrake = findViewById(R.id.btnBrake)
+        btnNos = findViewById(R.id.btnNos)
+
+        btnGfxBalanced = findViewById(R.id.btnGfxBalanced)
+        btnGfxHigh = findViewById(R.id.btnGfxHigh)
+        btnGfxUltra = findViewById(R.id.btnGfxUltra)
+        btnSetShadows = findViewById(R.id.btnSetShadows)
+        btnSetAudio = findViewById(R.id.btnSetAudio)
+        btnSetHaptics = findViewById(R.id.btnSetHaptics)
+        btnSetCam = findViewById(R.id.btnSetCam)
+        tvBtnSizeVal = findViewById(R.id.tvBtnSizeVal)
+        seekBtnSize = findViewById(R.id.seekBtnSize)
+        tvBtnAlphaVal = findViewById(R.id.tvBtnAlphaVal)
+        seekBtnAlpha = findViewById(R.id.seekBtnAlpha)
+        btnSetHand = findViewById(R.id.btnSetHand)
 
         tabBuild = findViewById(R.id.tabBuild)
         tabPower = findViewById(R.id.tabPower)
@@ -224,10 +338,12 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
     private fun wireTopBarAndGarage() {
         btnModeGarage.setOnClickListener {
             audio.playClick()
+            closePauseModal()
             setMode(GameMode.GARAGE)
         }
         btnModeDrive.setOnClickListener {
             audio.playClick()
+            closePauseModal()
             if (!engine.isRunActive()) {
                 startNewExpedition()
             } else {
@@ -242,10 +358,19 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
             audio.playClick()
             startNewExpedition()
         }
+        btnPause.setOnClickListener {
+            audio.playClick()
+            openPauseModal(fromDrive = true)
+        }
+        btnSettings.setOnClickListener {
+            audio.playClick()
+            openPauseModal(fromDrive = (engine.mode == GameMode.DRIVE))
+        }
         findViewById<View>(R.id.btnSound).setOnClickListener {
-            val nextMuted = !audio.isMuted()
-            audio.setMuted(nextMuted)
-            ivSoundIcon.setImageResource(if (nextMuted) R.drawable.ic_sound_off else R.drawable.ic_sound_on)
+            settings.soundMuted = !settings.soundMuted
+            settings.saveTo(prefs)
+            applySettingsToEngineAndAudio()
+            syncSettingsUi()
             onHaptic(1)
         }
 
@@ -277,37 +402,330 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
         tabAddons.setOnClickListener { setGarageTab("addons") }
     }
 
+    private fun wirePauseAndSettings() {
+        findViewById<View>(R.id.btnPauseClose).setOnClickListener {
+            audio.playClick()
+            closePauseModal()
+        }
+        btnPauseContinue.setOnClickListener {
+            audio.playClick()
+            closePauseModal()
+        }
+        findViewById<View>(R.id.btnPauseRestart).setOnClickListener {
+            audio.playClick()
+            closePauseModal()
+            startNewExpedition()
+        }
+        findViewById<View>(R.id.btnPauseGarage).setOnClickListener {
+            audio.playClick()
+            closePauseModal()
+            setMode(GameMode.GARAGE)
+        }
+
+        fun setGfx(q: Int) {
+            audio.playClick()
+            settings.graphicsQuality = q
+            settings.saveTo(prefs)
+            applySettingsToEngineAndAudio()
+            syncSettingsUi()
+            onPopup("GRAPHICS: ${settings.qualityLabel()}", 0xFBBF24)
+        }
+        btnGfxBalanced.setOnClickListener { setGfx(0) }
+        btnGfxHigh.setOnClickListener { setGfx(1) }
+        btnGfxUltra.setOnClickListener { setGfx(2) }
+
+        btnSetShadows.setOnClickListener {
+            audio.playClick()
+            settings.shadowsEnabled = !settings.shadowsEnabled
+            settings.saveTo(prefs)
+            applySettingsToEngineAndAudio()
+            syncSettingsUi()
+        }
+        btnSetAudio.setOnClickListener {
+            settings.soundMuted = !settings.soundMuted
+            settings.saveTo(prefs)
+            applySettingsToEngineAndAudio()
+            syncSettingsUi()
+        }
+        btnSetHaptics.setOnClickListener {
+            audio.playClick()
+            settings.hapticsEnabled = !settings.hapticsEnabled
+            settings.saveTo(prefs)
+            syncSettingsUi()
+            if (settings.hapticsEnabled) onHaptic(1)
+        }
+        btnSetCam.setOnClickListener {
+            audio.playClick()
+            cycleCamera()
+            syncSettingsUi()
+        }
+
+        seekBtnSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                settings.buttonScale = 0.85f + p * 0.01f
+                tvBtnSizeVal.text = "${(settings.buttonScale * 100f).toInt()}%"
+                applyButtonCustomization()
+                settings.saveTo(prefs)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        seekBtnAlpha.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                settings.buttonOpacity = 0.45f + p * 0.01f
+                tvBtnAlphaVal.text = "${(settings.buttonOpacity * 100f).toInt()}%"
+                applyButtonCustomization()
+                settings.saveTo(prefs)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        btnSetHand.setOnClickListener {
+            audio.playClick()
+            settings.leftHanded = !settings.leftHanded
+            settings.steerOffX = 0f; settings.steerOffY = 0f
+            settings.gasOffX = 0f; settings.gasOffY = 0f
+            settings.brakeOffX = 0f; settings.brakeOffY = 0f
+            settings.nosOffX = 0f; settings.nosOffY = 0f
+            settings.saveTo(prefs)
+            applyButtonCustomization()
+            syncSettingsUi()
+        }
+
+        findViewById<View>(R.id.btnEditButtons).setOnClickListener {
+            audio.playClick()
+            enterEditLayout()
+        }
+        findViewById<View>(R.id.btnResetButtons).setOnClickListener {
+            audio.playClick()
+            settings.resetButtonLayout()
+            settings.saveTo(prefs)
+            applyButtonCustomization()
+            syncSettingsUi()
+            onPopup("BUTTONS RESET", 0x38BDF8)
+        }
+
+        findViewById<View>(R.id.btnEditReset).setOnClickListener {
+            audio.playClick()
+            settings.resetButtonLayout()
+            settings.saveTo(prefs)
+            applyButtonCustomization()
+            syncSettingsUi()
+        }
+        findViewById<View>(R.id.btnEditDone).setOnClickListener {
+            audio.playClick()
+            exitEditLayout()
+        }
+    }
+
+    private fun openPauseModal(fromDrive: Boolean) {
+        engine.inputGas = false
+        engine.inputBrake = false
+        engine.inputLeft = false
+        engine.inputRight = false
+        engine.inputNos = false
+        if (fromDrive) {
+            engine.paused = true
+            pauseTitle.text = "PAUSED  •  SETTINGS"
+            pauseActionRow.visibility = View.VISIBLE
+            btnPauseContinue.visibility = View.VISIBLE
+        } else {
+            pauseTitle.text = "SETTINGS  •  v2.0.0"
+            pauseActionRow.visibility = View.GONE
+        }
+        syncSettingsUi()
+        pauseModal.visibility = View.VISIBLE
+    }
+
+    private fun closePauseModal() {
+        pauseModal.visibility = View.GONE
+        if (!editingLayout) {
+            engine.paused = false
+        }
+    }
+
+    private fun enterEditLayout() {
+        pauseModal.visibility = View.GONE
+        editingLayout = true
+        engine.paused = true
+        driveHud.visibility = View.VISIBLE
+        garagePanel.visibility = View.GONE
+        garageBestBadge.visibility = View.GONE
+        editLayoutBar.visibility = View.VISIBLE
+        applyButtonCustomization()
+    }
+
+    private fun exitEditLayout() {
+        editingLayout = false
+        editLayoutBar.visibility = View.GONE
+        settings.saveTo(prefs)
+        if (engine.mode == GameMode.GARAGE) {
+            driveHud.visibility = View.GONE
+            garagePanel.visibility = View.VISIBLE
+            garageBestBadge.visibility = View.VISIBLE
+            engine.paused = false
+        } else {
+            openPauseModal(fromDrive = true)
+        }
+        onPopup("LAYOUT SAVED", 0x34D399)
+    }
+
+    private fun applySettingsToEngineAndAudio() {
+        engine.graphicsQuality = settings.graphicsQuality
+        engine.userShadowsEnabled = settings.shadowsEnabled
+        audio.setMuted(settings.soundMuted)
+        ivSoundIcon.setImageResource(if (settings.soundMuted) R.drawable.ic_sound_off else R.drawable.ic_sound_on)
+    }
+
+    private fun syncSettingsUi() {
+        val qButtons = listOf(0 to btnGfxBalanced, 1 to btnGfxHigh, 2 to btnGfxUltra)
+        for ((q, btn) in qButtons) {
+            val active = (settings.graphicsQuality == q)
+            btn.setBackgroundResource(if (active) R.drawable.bg_part_btn_active else R.drawable.bg_part_btn)
+            btn.setTextColor(if (active) 0xFFFDBA74.toInt() else 0xFFCBD5E1.toInt())
+        }
+
+        fun styleToggle(tv: TextView, label: String, on: Boolean) {
+            tv.text = "$label: ${if (on) "ON" else "OFF"}"
+            tv.setBackgroundResource(if (on) R.drawable.bg_part_btn_active else R.drawable.bg_part_btn)
+            tv.setTextColor(if (on) Color.WHITE else 0xFF94A3B8.toInt())
+        }
+        styleToggle(btnSetShadows, "SHADOWS", settings.shadowsEnabled)
+        styleToggle(btnSetAudio, "AUDIO", !settings.soundMuted)
+        styleToggle(btnSetHaptics, "VIBRATE", settings.hapticsEnabled)
+        btnSetCam.text = "CAM: ${camNames[engine.camMode]}"
+
+        tvBtnSizeVal.text = "${(settings.buttonScale * 100f).toInt()}%"
+        seekBtnSize.progress = ((settings.buttonScale - 0.85f) / 0.01f).toInt().coerceIn(0, 65)
+        tvBtnAlphaVal.text = "${(settings.buttonOpacity * 100f).toInt()}%"
+        seekBtnAlpha.progress = ((settings.buttonOpacity - 0.45f) / 0.01f).toInt().coerceIn(0, 55)
+        btnSetHand.text = "LAYOUT: ${if (settings.leftHanded) "LEFT-HAND" else "STANDARD"}"
+    }
+
+    /** Applies custom button sizes, opacity, standard/left-hand swap, and saved drag offsets! */
+    private fun applyButtonCustomization() {
+        val s = settings.buttonScale
+        val alpha = settings.buttonOpacity
+
+        fun resizeSquare(view: View, baseDp: Int) {
+            val px = dp((baseDp * s).toInt())
+            val lp = view.layoutParams
+            lp.width = px
+            lp.height = px
+            view.layoutParams = lp
+            view.alpha = alpha
+        }
+
+        resizeSquare(btnLeft, 76)
+        resizeSquare(btnRight, 76)
+        resizeSquare(btnNos, 64)
+        resizeSquare(btnBrake, 74)
+        resizeSquare(btnGas, 90)
+
+        val slp = steerGroup.layoutParams as FrameLayout.LayoutParams
+        val plp = pedalGroup.layoutParams as FrameLayout.LayoutParams
+        if (settings.leftHanded) {
+            slp.gravity = Gravity.BOTTOM or Gravity.END
+            plp.gravity = Gravity.BOTTOM or Gravity.START
+        } else {
+            slp.gravity = Gravity.BOTTOM or Gravity.START
+            plp.gravity = Gravity.BOTTOM or Gravity.END
+        }
+        steerGroup.layoutParams = slp
+        pedalGroup.layoutParams = plp
+
+        steerGroup.translationX = settings.steerOffX
+        steerGroup.translationY = settings.steerOffY
+        btnNos.translationX = settings.nosOffX
+        btnNos.translationY = settings.nosOffY
+        btnBrake.translationX = settings.brakeOffX
+        btnBrake.translationY = settings.brakeOffY
+        btnGas.translationX = settings.gasOffX
+        btnGas.translationY = settings.gasOffY
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun wireDriveControls() {
-        fun bindHold(viewId: Int, onChange: (Boolean) -> Unit) {
-            val v = findViewById<View>(viewId)
-            v.setOnTouchListener { view, ev ->
+        var dragRawX = 0f
+        var dragRawY = 0f
+
+        fun bindControl(
+            view: View,
+            onChange: (Boolean) -> Unit,
+            dragTarget: View,
+            getOff: () -> Pair<Float, Float>,
+            setOff: (Float, Float) -> Unit
+        ) {
+            view.setOnTouchListener { v, ev ->
+                if (editingLayout) {
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            dragRawX = ev.rawX
+                            dragRawY = ev.rawY
+                            v.alpha = 1f
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dx = ev.rawX - dragRawX
+                            val dy = ev.rawY - dragRawY
+                            dragRawX = ev.rawX
+                            dragRawY = ev.rawY
+                            val (ox, oy) = getOff()
+                            val nx = ox + dx
+                            val ny = oy + dy
+                            setOff(nx, ny)
+                            dragTarget.translationX = nx
+                            dragTarget.translationY = ny
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            v.alpha = settings.buttonOpacity
+                        }
+                    }
+                    return@setOnTouchListener true
+                }
+
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                         onChange(true)
-                        view.scaleX = 0.93f
-                        view.scaleY = 0.93f
-                        view.alpha = 0.88f
+                        v.scaleX = 0.92f
+                        v.scaleY = 0.92f
+                        v.alpha = (settings.buttonOpacity * 0.85f).coerceAtLeast(0.4f)
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                         onChange(false)
-                        view.scaleX = 1f
-                        view.scaleY = 1f
-                        view.alpha = 1f
+                        v.scaleX = 1f
+                        v.scaleY = 1f
+                        v.alpha = settings.buttonOpacity
                     }
                 }
                 true
             }
         }
-        bindHold(R.id.btnLeft) { engine.inputLeft = it }
-        bindHold(R.id.btnRight) { engine.inputRight = it }
-        bindHold(R.id.btnGas) { engine.inputGas = it }
-        bindHold(R.id.btnBrake) { engine.inputBrake = it }
-        bindHold(R.id.btnNos) { engine.inputNos = it }
+
+        bindControl(btnLeft, { engine.inputLeft = it }, steerGroup,
+            { settings.steerOffX to settings.steerOffY },
+            { x, y -> settings.steerOffX = x; settings.steerOffY = y })
+        bindControl(btnRight, { engine.inputRight = it }, steerGroup,
+            { settings.steerOffX to settings.steerOffY },
+            { x, y -> settings.steerOffX = x; settings.steerOffY = y })
+        bindControl(btnNos, { engine.inputNos = it }, btnNos,
+            { settings.nosOffX to settings.nosOffY },
+            { x, y -> settings.nosOffX = x; settings.nosOffY = y })
+        bindControl(btnBrake, { engine.inputBrake = it }, btnBrake,
+            { settings.brakeOffX to settings.brakeOffY },
+            { x, y -> settings.brakeOffX = x; settings.brakeOffY = y })
+        bindControl(btnGas, { engine.inputGas = it }, btnGas,
+            { settings.gasOffX to settings.gasOffY },
+            { x, y -> settings.gasOffX = x; settings.gasOffY = y })
     }
 
     private fun startNewExpedition() {
         failModal.visibility = View.GONE
+        pauseModal.visibility = View.GONE
+        engine.paused = false
         engine.inputGas = false
         engine.inputBrake = false
         engine.inputLeft = false
@@ -325,13 +743,13 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
         driveHud.visibility = if (inGarage) View.GONE else View.VISIBLE
         btnCamera.visibility = if (inGarage) View.GONE else View.VISIBLE
         btnReset.visibility = if (inGarage) View.GONE else View.VISIBLE
+        btnPause.visibility = if (inGarage) View.GONE else View.VISIBLE
+        btnSettings.visibility = if (inGarage) View.VISIBLE else View.GONE
 
         if (inGarage) {
             failModal.visibility = View.GONE
+            engine.paused = false
             tvGarageBest.text = String.format(Locale.US, "%.2f KM", engine.bestDistKm)
-        }
-
-        if (inGarage) {
             btnModeGarage.setBackgroundResource(R.drawable.bg_btn_orange)
             btnModeGarage.setTextColor(Color.WHITE)
             btnModeDrive.background = null
@@ -638,6 +1056,7 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
     }
 
     override fun onHaptic(strength: Int) {
+        if (!settings.hapticsEnabled) return
         try {
             val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -670,6 +1089,11 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
             KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_SHIFT_LEFT -> engine.inputNos = true
             KeyEvent.KEYCODE_C -> cycleCamera()
             KeyEvent.KEYCODE_R -> startNewExpedition()
+            KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_ESCAPE -> {
+                if (engine.mode == GameMode.DRIVE) {
+                    if (pauseModal.visibility == View.VISIBLE) closePauseModal() else openPauseModal(true)
+                }
+            }
             KeyEvent.KEYCODE_G -> setMode(if (engine.mode == GameMode.GARAGE) GameMode.DRIVE else GameMode.GARAGE)
             else -> return super.onKeyDown(keyCode, event)
         }
@@ -696,7 +1120,7 @@ class MainActivity : AppCompatActivity(), GameCallbacks {
 
     private fun enableImmersiveMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
             window.insetsController?.let {
                 it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

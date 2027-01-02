@@ -93,6 +93,7 @@ uniform vec3 uSkyZenith;
 uniform float uTime;
 uniform float uBiomeMat;
 uniform float uShadowsEnabled;
+uniform float uQuality; // 0=Balanced, 1=High, 2=Ultra
 
 // Dynamic vehicle headlights (world space)
 uniform vec3 uHeadlightPos;
@@ -127,16 +128,22 @@ float vnoise(vec2 p) {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-float fbm3(vec2 p) {
+float fbm4(vec2 p) {
     float v = 0.0;
     float a = 0.5;
     mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-    for (int i = 0; i < 3; i++) {
+    int oct = (uQuality > 1.5) ? 4 : ((uQuality > 0.5) ? 3 : 2);
+    for (int i = 0; i < 4; i++) {
+        if (i >= oct) break;
         v += a * vnoise(p);
-        p = rot * p * 2.05;
-        a *= 0.5;
+        p = rot * p * 2.06;
+        a *= 0.48;
     }
     return v;
+}
+
+float fbm3(vec2 p) {
+    return fbm4(p);
 }
 
 float DistributionGGX(vec3 N, vec3 H, float roughness) {
@@ -172,16 +179,29 @@ float sampleShadow(vec4 sc, float NdotL) {
     if (proj.z > 1.0 || proj.x < 0.002 || proj.x > 0.998 || proj.y < 0.002 || proj.y > 0.998) {
         return 1.0;
     }
-    float bias = max(0.0026 * (1.0 - NdotL), 0.0009);
+    float bias = max(0.0024 * (1.0 - NdotL), 0.0008);
     float shadow = 0.0;
     vec2 texel = vec2(1.0 / 2048.0);
-    for (int x = -1; x <= 1; x++) {
-        for (int y = -1; y <= 1; y++) {
-            float pcfDepth = texture(uShadowMap, proj.xy + vec2(float(x), float(y)) * texel * 1.4).r;
-            shadow += (proj.z - bias > pcfDepth) ? 0.0 : 1.0;
+    if (uQuality > 1.5) {
+        // Ultra: crisp 9-tap soft PCF shadows
+        for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+                float pcfDepth = texture(uShadowMap, proj.xy + vec2(float(x), float(y)) * texel * 1.45).r;
+                shadow += (proj.z - bias > pcfDepth) ? 0.0 : 1.0;
+            }
         }
+        shadow /= 9.0;
+    } else if (uQuality > 0.5) {
+        // High: 4-tap PCF
+        shadow += (proj.z - bias > texture(uShadowMap, proj.xy + vec2(-0.7, -0.7) * texel).r) ? 0.0 : 1.0;
+        shadow += (proj.z - bias > texture(uShadowMap, proj.xy + vec2( 0.7, -0.7) * texel).r) ? 0.0 : 1.0;
+        shadow += (proj.z - bias > texture(uShadowMap, proj.xy + vec2(-0.7,  0.7) * texel).r) ? 0.0 : 1.0;
+        shadow += (proj.z - bias > texture(uShadowMap, proj.xy + vec2( 0.7,  0.7) * texel).r) ? 0.0 : 1.0;
+        shadow *= 0.25;
+    } else {
+        // Balanced: fast single sample
+        shadow = (proj.z - bias > texture(uShadowMap, proj.xy).r) ? 0.0 : 1.0;
     }
-    shadow /= 9.0;
     // Soft fade near shadow box border
     float edgeFade = smoothstep(0.42, 0.49, max(abs(proj.x - 0.5), abs(proj.y - 0.5)));
     return mix(shadow, 1.0, edgeFade);
@@ -220,44 +240,45 @@ void main() {
         float grit = vnoise(wpXZ * 5.2);
         float slopeAmt = 1.0 - clamp(N.y, 0.0, 1.0);
 
-        // Compute micro-normal perturbation from height derivative
-        float e = 0.14;
-        float hC = fbm3(wpXZ * 0.95);
-        float hX = fbm3((wpXZ + vec2(e, 0.0)) * 0.95);
-        float hZ = fbm3((wpXZ + vec2(0.0, e)) * 0.95);
-        float bumpStrength = mix(0.28, 0.52, clamp(uBiomeMat == 1.0 ? 1.0 : 0.0, 0.0, 1.0));
+        // Compute crisp micro-normal perturbation from height derivative
+        float e = 0.12;
+        float hC = fbm4(wpXZ * 1.05);
+        float hX = fbm4((wpXZ + vec2(e, 0.0)) * 1.05);
+        float hZ = fbm4((wpXZ + vec2(0.0, e)) * 1.05);
+        float bumpBase = (uQuality > 1.5) ? 0.44 : 0.30;
+        float bumpStrength = mix(bumpBase, bumpBase + 0.24, clamp(uBiomeMat == 1.0 ? 1.0 : 0.0, 0.0, 1.0));
         N = normalize(N + vec3((hC - hX) * bumpStrength, 0.0, (hC - hZ) * bumpStrength));
 
-        // Subtle rock/dirt tonal variation
-        albedo *= mix(0.76, 1.24, n1 * 0.65 + n2 * 0.25 + grit * 0.1);
+        // Subtle crevice & tonal variation for dramatic 3D relief
+        float crevice = smoothstep(0.28, 0.72, n1 * 0.60 + n2 * 0.28 + grit * 0.12);
+        albedo *= mix(0.68, 1.30, crevice);
 
         // Biome-specific micro-polish
         float biomeBlendRock = smoothstep(0.18, 0.48, slopeAmt);
         if (uBiomeMat > 3.5 && uBiomeMat < 4.5) {
-            // Volcanic Ridge: glowing molten fissures on steep cliffs!
-            float fissure = smoothstep(0.69, 0.78, fbm3(wpXZ * 0.34 + vec2(uTime * 0.03, -uTime * 0.02)));
-            float cliffGlow = fissure * smoothstep(0.16, 0.55, slopeAmt);
-            float pulse = 0.8 + 0.2 * sin(uTime * 2.8 + wpXZ.y * 0.25);
-            extraEmissive += vec3(3.2, 0.75, 0.10) * cliffGlow * pulse;
-            roughness = mix(roughness, 0.55, biomeBlendRock);
+            // Volcanic Ridge: glowing molten rivers & fissures on steep cliffs!
+            float fissure = smoothstep(0.64, 0.75, fbm4(wpXZ * 0.32 + vec2(uTime * 0.035, -uTime * 0.025)));
+            float cliffGlow = fissure * smoothstep(0.14, 0.52, slopeAmt);
+            float pulse = 0.78 + 0.22 * sin(uTime * 3.1 + wpXZ.y * 0.28);
+            extraEmissive += mix(vec3(3.6, 0.68, 0.08), vec3(5.2, 2.1, 0.25), fissure) * cliffGlow * pulse;
+            roughness = mix(roughness, 0.44, biomeBlendRock);
         } else if (uBiomeMat > 4.5) {
-            // Everest Summit: snow sparkles + glossy blue ice patches!
-            float icePatch = smoothstep(0.62, 0.76, n1);
-            roughness = mix(0.78, 0.18, icePatch);
-            albedo = mix(albedo, vec3(0.55, 0.78, 0.96), icePatch * 0.38);
-            // Crisp snow glint
-            float glint = pow(hash21(floor(wpXZ * 16.0)), 22.0) * max(dot(reflect(-L, N), V), 0.0);
-            extraEmissive += vec3(1.6, 1.85, 2.2) * glint * 1.4;
+            // Everest Summit: subsurface cyan ice scatter + sparkling frost crystals!
+            float icePatch = smoothstep(0.58, 0.75, n1);
+            roughness = mix(0.76, 0.12, icePatch);
+            albedo = mix(albedo, vec3(0.45, 0.76, 0.98), icePatch * 0.44);
+            float glint = pow(hash21(floor(wpXZ * 18.0)), 20.0) * max(dot(reflect(-L, N), V), 0.0);
+            extraEmissive += vec3(1.8, 2.05, 2.4) * glint * (uQuality > 0.5 ? 1.85 : 0.9);
         } else if (uBiomeMat > 1.5 && uBiomeMat < 2.5) {
-            // Mud & River Gorge: wet glossy mud sheen
-            float wet = smoothstep(0.52, 0.72, n1);
-            roughness = mix(roughness, 0.16, wet * 0.85);
-            albedo *= mix(1.0, 0.65, wet * 0.6);
+            // Mud & River Gorge: glossy wet mud puddles reflecting sky!
+            float wet = smoothstep(0.48, 0.70, n1);
+            roughness = mix(roughness, 0.11, wet * 0.92);
+            albedo *= mix(1.0, 0.58, wet * 0.68);
         } else if (uBiomeMat > 2.5 && uBiomeMat < 3.5) {
-            // Desert Canyon: stratified cliff sandstone bands + sand ripples
-            float strata = sin(vWorldPos.y * 2.6 + n1 * 4.0) * 0.5 + 0.5;
-            albedo *= mix(vec3(1.0), vec3(0.84, 0.56, 0.42), strata * biomeBlendRock * 0.65);
-            float ripple = sin(wpXZ.x * 2.4 + wpXZ.y * 1.4 + n1 * 5.0) * 0.08;
+            // Desert Canyon: stratified red-rock sandstone bands + sharp wind ripples
+            float strata = sin(vWorldPos.y * 2.9 + n1 * 4.2) * 0.5 + 0.5;
+            albedo *= mix(vec3(1.0), vec3(0.86, 0.52, 0.36), strata * biomeBlendRock * 0.76);
+            float ripple = sin(wpXZ.x * 2.8 + wpXZ.y * 1.5 + n1 * 5.2) * 0.10;
             N = normalize(N + vec3(ripple, 0.0, ripple * 0.5));
         }
 
@@ -391,8 +412,10 @@ void main() {
     vec3 mieFog = mix(uFogColor, uSunColor * 1.05, pow(sunAmt, 7.0) * 0.55);
     color = mix(color, mieFog, fogFactor);
 
-    // ----- ACES Filmic Tone Mapping + Gamma -----
-    color = acesToneMap(color);
+    // ----- ACES Filmic Tone Mapping + Vibrant Color Grade + Gamma -----
+    color = acesToneMap(color * 1.08);
+    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    color = clamp(mix(vec3(luma), color, 1.14), 0.0, 1.0);
     color = pow(color, vec3(1.0 / 2.2));
 
     fragColor = vec4(color, vColor.a);
@@ -489,21 +512,28 @@ void main() {
         float c2 = fbm(cUV * 1.85 + drift2);
         float cloud = smoothstep(0.46, 0.82, c1 * 0.72 + c2 * 0.38);
         cloud *= smoothstep(0.03, 0.24, dir.y);
-        // Cloud lighting from sun
-        vec3 cloudBase = mix(uSkyHorizon * 0.85, vec3(0.95, 0.97, 1.0), 0.42);
-        vec3 cloudLit = mix(cloudBase, uSunColor * 1.35, pow(sunDot, 3.0) * 0.72 + 0.18);
+        // Cloud lighting from sun with bright silver-lining edge!
+        vec3 cloudBase = mix(uSkyHorizon * 0.82, vec3(0.96, 0.98, 1.0), 0.46);
+        vec3 cloudLit = mix(cloudBase, uSunColor * 1.55, pow(sunDot, 2.5) * 0.78 + 0.22);
         if (uBiomeMat > 3.5 && uBiomeMat < 4.5) {
-            // Volcanic ash cloud tint
-            cloudLit = mix(vec3(0.32, 0.12, 0.10), vec3(1.15, 0.38, 0.14), pow(sunDot, 2.0) * 0.65);
+            // Volcanic ash cloud tint with molten underglow
+            cloudLit = mix(vec3(0.28, 0.11, 0.09), vec3(1.35, 0.42, 0.14), pow(sunDot, 2.0) * 0.72 + 0.15);
         }
-        sky = mix(sky, cloudLit, cloud * 0.58);
+        sky = mix(sky, cloudLit, cloud * 0.64);
+    }
+
+    // Crisp subtle high-altitude starfield in volcanic twilight & Everest zenith
+    if (dir.y > 0.22 && (uBiomeMat > 3.5)) {
+        vec2 starCell = floor(dir.xz / max(dir.y, 0.22) * 42.0);
+        float star = pow(hash21(starCell), 28.0);
+        sky += vec3(0.85, 0.92, 1.0) * star * smoothstep(0.22, 0.65, dir.y) * 1.4;
     }
 
     // Subtle crisp horizon haze band
     float band = exp(-abs(dir.y) * 9.0);
-    sky = mix(sky, mix(uSkyHorizon, uSunColor, pow(sunDot, 4.0) * 0.38), band * 0.35);
+    sky = mix(sky, mix(uSkyHorizon, uSunColor, pow(sunDot, 4.0) * 0.38), band * 0.38);
 
-    sky = acesToneMap(sky);
+    sky = acesToneMap(sky * 1.06);
     sky = pow(sky, vec3(1.0 / 2.2));
     fragColor = vec4(sky, 1.0);
 }

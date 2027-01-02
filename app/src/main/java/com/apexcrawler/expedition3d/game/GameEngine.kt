@@ -48,6 +48,9 @@ class GameEngine(
 
     @Volatile var mode = GameMode.GARAGE
     @Volatile var camMode = 0 // 0=CHASE, 1=HOOD, 2=ORBIT
+    @Volatile var paused = false
+    @Volatile var graphicsQuality = 2 // 0=Balanced, 1=High, 2=Ultra
+    @Volatile var userShadowsEnabled = true
     @Volatile var bestDistKm = 0f
 
     @Volatile private var pendingRebuildVehicle = true
@@ -314,6 +317,7 @@ class GameEngine(
         vehFalling = false
         vehRunning = true
         vehHasStarted = true
+        paused = false
         currentBiomeIdx = 0
         edgeState = 0
         camShake = 0f
@@ -343,9 +347,14 @@ class GameEngine(
         }
 
         val currentMode = mode
+        val isPaused = paused && currentMode == GameMode.DRIVE
         if (currentMode == GameMode.DRIVE) {
-            stepPhysics(dt)
-            updateCameraDrive(dt)
+            if (!isPaused) {
+                stepPhysics(dt)
+                updateCameraDrive(dt)
+            } else {
+                audio.updateState(false, 0f, false, false, 0f, false)
+            }
         } else {
             // Garage showroom rotation + gentle auto-spin after user finishes dragging
             val idle = SystemClock.uptimeMillis() - garageUserInteractedTime > 2600L
@@ -360,8 +369,10 @@ class GameEngine(
         }
 
         // Ambient atmosphere particles (snow on Everest, embers on Volcano, dust in Canyon)
-        emitAmbientAtmosphere(dt)
-        aliveParticles = particles.update(dt)
+        if (!isPaused) {
+            emitAmbientAtmosphere(dt)
+            aliveParticles = particles.update(dt)
+        }
 
         // Update sun & shadow camera around vehicle
         val focusX = vehX
@@ -377,7 +388,7 @@ class GameEngine(
         Mat4.multiply(matLightVP, matLightProj, matLightView)
 
         // ---- PASS 1: DYNAMIC 2048x2048 SHADOW DEPTH MAP ----
-        if (shadowsAvailable) {
+        if (shadowsAvailable && userShadowsEnabled) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
             GLES30.glViewport(0, 0, shadowSize, shadowSize)
             GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
@@ -415,7 +426,7 @@ class GameEngine(
         particles.render(particleShader, matViewProj, pixelScale, aliveParticles)
 
         // Throttled HUD updates to main UI thread (~20 Hz)
-        if (currentMode == GameMode.DRIVE) {
+        if (currentMode == GameMode.DRIVE && !isPaused) {
             hudAccum += dt
             if (hudAccum >= 0.05f) {
                 hudAccum = 0f
@@ -893,7 +904,8 @@ class GameEngine(
         pbrShader.setVec3("uSkyZenith", curSkyZen[0], curSkyZen[1], curSkyZen[2])
         pbrShader.setFloat("uTime", elapsedSec)
         pbrShader.setFloat("uBiomeMat", curBiomeMat)
-        pbrShader.setFloat("uShadowsEnabled", if (shadowsAvailable) 1f else 0f)
+        pbrShader.setFloat("uQuality", graphicsQuality.toFloat())
+        pbrShader.setFloat("uShadowsEnabled", if (shadowsAvailable && userShadowsEnabled) 1f else 0f)
         pbrShader.setMat4("uLightVP", matLightVP)
 
         // Headlight & brake light dynamic uniforms
@@ -907,7 +919,7 @@ class GameEngine(
         pbrShader.setVec3("uTaillightPos", vehX - fwdX * 2.3f, vehY + 0.9f, vehZ - fwdZ * 2.3f)
 
         // Bind shadow map texture unit 0
-        if (shadowsAvailable) {
+        if (shadowsAvailable && userShadowsEnabled) {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
             pbrShader.setInt("uShadowMap", 0)
@@ -982,6 +994,22 @@ class GameEngine(
                 pbrShader.setMat4("uMVP", matMVP)
                 ringMesh.draw()
             }
+        }
+
+        // Render soft Contact AO Shadow beneath vehicle so tires feel deeply grounded!
+        chunks.contactShadowMesh?.let { ao ->
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            GLES30.glDepthMask(false)
+            Mat4.setTRS_YXZ(matModel, vehX, vehY + 0.04f, vehZ, vehPitch, vehHeading, vehRoll)
+            Mat4.normalMatrixFrom(matNormal, matModel)
+            Mat4.multiply(matMVP, matViewProj, matModel)
+            pbrShader.setMat4("uModel", matModel)
+            pbrShader.setMat3("uNormalMat", matNormal)
+            pbrShader.setMat4("uMVP", matMVP)
+            ao.draw()
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
         }
 
         // Render ultra-detailed articulated 3D vehicle!

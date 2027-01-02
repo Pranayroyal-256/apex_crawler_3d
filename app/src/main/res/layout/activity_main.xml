@@ -59,7 +59,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:letterSpacing="0.10"
-                    android:text="10,000 KM EXPEDITION"
+                    android:text="v2.0 • 10,000 KM EXPEDITION"
                     android:textColor="#34D399"
                     android:textSize="8sp"
                     android:textStyle="bold" />
@@ -165,6 +165,7 @@
                 android:id="@+id/btnSound"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_hud_pill">
                 <ImageView
                     android:id="@+id/ivSoundIcon"
@@ -173,6 +174,34 @@
                     android:layout_gravity="center"
                     android:src="@drawable/ic_sound_on"
                     android:contentDescription="Sound" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnSettings"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_hud_pill">
+                <ImageView
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_settings"
+                    android:contentDescription="Settings" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnPause"
+                android:layout_width="36dp"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_btn_orange"
+                android:visibility="gone">
+                <ImageView
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_pause"
+                    android:contentDescription="Pause" />
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>
@@ -523,8 +552,9 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Bottom Left Touch Steering -->
+        <!-- Bottom Left Touch Steering (wrapped for drag-to-move & left-hand swap!) -->
         <LinearLayout
+            android:id="@+id/steerGroup"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
@@ -532,13 +562,13 @@
 
             <FrameLayout
                 android:id="@+id/btnLeft"
-                android:layout_width="68dp"
-                android:layout_height="68dp"
-                android:layout_marginEnd="10dp"
+                android:layout_width="76dp"
+                android:layout_height="76dp"
+                android:layout_marginEnd="12dp"
                 android:background="@drawable/bg_touch_steer">
                 <ImageView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_left"
                     android:contentDescription="Steer Left" />
@@ -546,12 +576,12 @@
 
             <FrameLayout
                 android:id="@+id/btnRight"
-                android:layout_width="68dp"
-                android:layout_height="68dp"
+                android:layout_width="76dp"
+                android:layout_height="76dp"
                 android:background="@drawable/bg_touch_steer">
                 <ImageView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_right"
                     android:contentDescription="Steer Right" />
@@ -560,30 +590,43 @@
 
         <!-- Bottom Right Gas / Brake / NOS -->
         <LinearLayout
+            android:id="@+id/pedalGroup"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
             android:gravity="bottom"
             android:orientation="horizontal">
 
-            <TextView
+            <LinearLayout
                 android:id="@+id/btnNos"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginEnd="10dp"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginEnd="12dp"
                 android:background="@drawable/bg_touch_nos"
-                android:fontFamily="sans-serif-black"
                 android:gravity="center"
-                android:letterSpacing="0.06"
-                android:text="NOS"
-                android:textColor="#67E8F9"
-                android:textSize="12sp" />
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-black"
+                    android:letterSpacing="0.06"
+                    android:text="NOS"
+                    android:textColor="#67E8F9"
+                    android:textSize="13sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="BOOST"
+                    android:textColor="#A5F3FC"
+                    android:textSize="8sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnBrake"
-                android:layout_width="66dp"
-                android:layout_height="66dp"
-                android:layout_marginEnd="10dp"
+                android:layout_width="74dp"
+                android:layout_height="74dp"
+                android:layout_marginEnd="12dp"
                 android:background="@drawable/bg_touch_brake"
                 android:gravity="center"
                 android:orientation="vertical">
@@ -593,7 +636,7 @@
                     android:fontFamily="sans-serif-black"
                     android:text="BRAKE"
                     android:textColor="#FECDD3"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -604,8 +647,8 @@
 
             <LinearLayout
                 android:id="@+id/btnGas"
-                android:layout_width="82dp"
-                android:layout_height="82dp"
+                android:layout_width="90dp"
+                android:layout_height="90dp"
                 android:background="@drawable/bg_touch_gas"
                 android:gravity="center"
                 android:orientation="vertical">
@@ -615,13 +658,75 @@
                     android:fontFamily="sans-serif-black"
                     android:text="GAS"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="GO"
                     android:textColor="#A7F3D0"
                     android:textSize="9sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Edit Button Layout Floating Banner (shown during drag-to-move mode!) -->
+        <LinearLayout
+            android:id="@+id/editLayoutBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_glass_panel"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="12dp"
+            android:visibility="gone">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:letterSpacing="0.08"
+                android:text="DRAG BUTTONS TO REPOSITION"
+                android:textColor="#FBBF24"
+                android:textSize="12sp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Move Left/Right, NOS, Brake, or Gas anywhere on screen."
+                android:textColor="#CBD5E1"
+                android:textSize="10sp" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/btnEditReset"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_part_btn"
+                    android:fontFamily="sans-serif-black"
+                    android:gravity="center"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="RESET DEFAULT"
+                    android:textColor="#E2E8F0"
+                    android:textSize="10sp" />
+                <TextView
+                    android:id="@+id/btnEditDone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_btn_orange"
+                    android:fontFamily="sans-serif-black"
+                    android:gravity="center"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:text="SAVE LAYOUT"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
@@ -840,6 +945,232 @@
         android:textColor="#FBBF24"
         android:textSize="22sp"
         android:visibility="gone" />
+
+    <!-- PAUSE & LIVE SETTINGS OVERLAY (v2.0) -->
+    <FrameLayout
+        android:id="@+id/pauseModal"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#B805080F"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="520dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_glass_panel"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <!-- Header -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/pauseTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-black"
+                        android:letterSpacing="0.08"
+                        android:text="PAUSED  •  SETTINGS"
+                        android:textColor="#FFFFFF"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:id="@+id/pauseSub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Changes apply live to graphics and touch controls • v2.0.0"
+                        android:textColor="#94A3B8"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnPauseClose"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_part_btn"
+                    android:fontFamily="sans-serif-black"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textColor="#E2E8F0"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Primary Action Row: CONTINUE / RESTART / GARAGE -->
+            <LinearLayout
+                android:id="@+id/pauseActionRow"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnPauseContinue"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1.2"
+                    android:background="@drawable/bg_touch_gas"
+                    android:fontFamily="sans-serif-black"
+                    android:gravity="center"
+                    android:letterSpacing="0.08"
+                    android:text="▶  CONTINUE"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btnPauseRestart"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_orange"
+                    android:fontFamily="sans-serif-black"
+                    android:gravity="center"
+                    android:letterSpacing="0.08"
+                    android:text="↻  RESTART"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btnPauseGarage"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_part_btn"
+                    android:fontFamily="sans-serif-black"
+                    android:gravity="center"
+                    android:letterSpacing="0.08"
+                    android:text="GARAGE"
+                    android:textColor="#E2E8F0"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- Scrollable Live Settings Grid (2 columns!) -->
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="10dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- Graphics Quality -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.12"
+                        android:text="GRAPHICS QUALITY"
+                        android:textColor="#94A3B8"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+                        <TextView android:id="@+id/btnGfxBalanced" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_part_btn" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="BALANCED" android:textColor="#CBD5E1" android:textSize="10sp" />
+                        <TextView android:id="@+id/btnGfxHigh" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_part_btn" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="HIGH" android:textColor="#CBD5E1" android:textSize="10sp" />
+                        <TextView android:id="@+id/btnGfxUltra" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/bg_part_btn_active" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="ULTRA" android:textColor="#FDBA74" android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- Toggles Row: Shadows / Audio / Haptics / Camera -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+                        <TextView android:id="@+id/btnSetShadows" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_part_btn_active" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="SHADOWS: ON" android:textColor="#FFFFFF" android:textSize="9sp" />
+                        <TextView android:id="@+id/btnSetAudio" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_part_btn_active" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="AUDIO: ON" android:textColor="#FFFFFF" android:textSize="9sp" />
+                        <TextView android:id="@+id/btnSetHaptics" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_part_btn_active" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="VIBRATE: ON" android:textColor="#FFFFFF" android:textSize="9sp" />
+                        <TextView android:id="@+id/btnSetCam" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/bg_part_btn" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="CAM: CHASE" android:textColor="#E2E8F0" android:textSize="9sp" />
+                    </LinearLayout>
+
+                    <!-- Button Size Slider -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:letterSpacing="0.12" android:text="TOUCH BUTTON SIZE" android:textColor="#94A3B8" android:textSize="9sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvBtnSizeVal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:text="122%" android:textColor="#FBBF24" android:textSize="10sp" />
+                    </LinearLayout>
+                    <SeekBar
+                        android:id="@+id/seekBtnSize"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="65"
+                        android:progress="37" />
+
+                    <!-- Button Opacity Slider -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:letterSpacing="0.12" android:text="BUTTON OPACITY" android:textColor="#94A3B8" android:textSize="9sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvBtnAlphaVal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:text="94%" android:textColor="#38BDF8" android:textSize="10sp" />
+                    </LinearLayout>
+                    <SeekBar
+                        android:id="@+id/seekBtnAlpha"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="55"
+                        android:progress="49" />
+
+                    <!-- Layout Swap & Drag-to-Customize Row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+                        <TextView android:id="@+id/btnSetHand" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_part_btn" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="LAYOUT: STANDARD" android:textColor="#E2E8F0" android:textSize="9sp" />
+                        <TextView android:id="@+id/btnEditButtons" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1.15" android:background="@drawable/bg_part_btn_active" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="✥ DRAG BUTTONS" android:textColor="#FDBA74" android:textSize="9sp" />
+                        <TextView android:id="@+id/btnResetButtons" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.8" android:background="@drawable/bg_part_btn" android:fontFamily="sans-serif-bold" android:gravity="center" android:text="RESET" android:textColor="#CBD5E1" android:textSize="9sp" />
+                    </LinearLayout>
+
+                    <!-- NOS (Nitrous Oxide Boost) Explainer Tip -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_route_banner"
+                        android:orientation="vertical"
+                        android:padding="8dp">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-black"
+                            android:letterSpacing="0.08"
+                            android:text="⚡ WHAT IS NOS?"
+                            android:textColor="#67E8F9"
+                            android:textSize="9sp" />
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="NOS = Nitrous Oxide Turbo Boost. Hold NOS + GAS together for +36% top speed, instant acceleration, and extra climbing power on steep hills. Uses extra fuel and recharges automatically when released."
+                            android:textColor="#CBD5E1"
+                            android:textSize="9sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- Fail / Restart Modal -->
     <FrameLayout

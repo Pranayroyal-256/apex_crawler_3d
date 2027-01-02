@@ -1,6 +1,21 @@
-# Apex Crawler 3D — Continuous 10,000 KM Expedition
+# Apex Crawler 3D — Continuous 10,000 KM Expedition (v2.0.0)
 
 A native Android 3D off-road rock crawler expedition game built with **Kotlin** and **OpenGL ES 3.0 PBR shaders**, targeting **Android 16 (API 36)** (`minSdk = 24`, zero native `.so` binaries → 16 KB memory page size compliant).
+
+## What's New in v2.0.0
+- **Pause & Live Settings Menu**: Tap **Pause (`||`)** (or press Back / `P` / `Esc`) during driving for **Continue**, **Restart**, **Garage**, and direct live **Settings** (changes update immediately behind the translucent modal!)
+- **Customizable Touch Controls**:
+  - Larger default thumb buttons (`122%` scale, adjustable `85%` – `150%`)
+  - Button opacity slider (`45%` – `100%`)
+  - **Standard / Left-Hand** layout swap
+  - **Drag Buttons** edit mode to move Left/Right, NOS, Brake, and Gas anywhere on screen with saved layout & one-tap reset
+- **Clear NOS Boost Info**: Labeled `NOS / BOOST` with an in-menu guide — hold `NOS + GAS` for +36% top speed, acceleration burst, and steep-hill climbing power
+- **Major Graphics Overhaul (Balanced / High / Ultra)**:
+  - Hardware **4x MSAA** (with automatic fallback)
+  - Higher-detail `22×18` terrain chunks with **4-octave FBM micro-relief & normal bump**, volcanic molten cliff veins, Everest subsurface ice scatter & frost sparkles, and glossy wet mud puddles
+  - Soft **Contact AO shadow** directly under the vehicle + **2048×2048 9-tap PCF** dynamic sun shadows
+  - Overhead **steel Biome Welcome Gantry Arches** every 2.0 km + continuous steel cliffside guardrails + richer roadside scenery
+  - Vibrant ACES filmic color grading + silver-lined volumetric clouds + high-altitude starfield
 
 ## Features
 - **OpenGL ES 3.0 PBR Graphics Engine**

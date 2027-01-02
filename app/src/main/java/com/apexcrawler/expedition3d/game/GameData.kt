@@ -357,6 +357,82 @@ data class HudSnapshot(
 enum class GameMode { GARAGE, DRIVE }
 enum class FailType { CLIFF, FUEL }
 
+/** User-customizable game settings persisted across sessions (v2.0) */
+data class GameSettings(
+    var graphicsQuality: Int = 2, // 0=Balanced, 1=High, 2=Ultra
+    var shadowsEnabled: Boolean = true,
+    var hapticsEnabled: Boolean = true,
+    var soundMuted: Boolean = false,
+    var buttonScale: Float = 1.22f, // Larger crisp default buttons (0.85..1.50)
+    var buttonOpacity: Float = 0.94f, // 0.45..1.00
+    var leftHanded: Boolean = false,
+    // Custom drag offsets (px converted relative to default anchor)
+    var steerOffX: Float = 0f,
+    var steerOffY: Float = 0f,
+    var gasOffX: Float = 0f,
+    var gasOffY: Float = 0f,
+    var brakeOffX: Float = 0f,
+    var brakeOffY: Float = 0f,
+    var nosOffX: Float = 0f,
+    var nosOffY: Float = 0f
+) {
+    fun qualityLabel(): String = when (graphicsQuality) {
+        0 -> "BALANCED"
+        1 -> "HIGH"
+        else -> "ULTRA"
+    }
+
+    fun resetButtonLayout() {
+        buttonScale = 1.22f
+        buttonOpacity = 0.94f
+        leftHanded = false
+        steerOffX = 0f; steerOffY = 0f
+        gasOffX = 0f; gasOffY = 0f
+        brakeOffX = 0f; brakeOffY = 0f
+        nosOffX = 0f; nosOffY = 0f
+    }
+
+    fun saveTo(prefs: SharedPreferences) {
+        prefs.edit()
+            .putInt("set_gfx", graphicsQuality)
+            .putBoolean("set_shadows", shadowsEnabled)
+            .putBoolean("set_haptics", hapticsEnabled)
+            .putBoolean("set_muted", soundMuted)
+            .putFloat("set_btn_scale", buttonScale)
+            .putFloat("set_btn_alpha", buttonOpacity)
+            .putBoolean("set_left_hand", leftHanded)
+            .putFloat("set_off_steer_x", steerOffX)
+            .putFloat("set_off_steer_y", steerOffY)
+            .putFloat("set_off_gas_x", gasOffX)
+            .putFloat("set_off_gas_y", gasOffY)
+            .putFloat("set_off_brake_x", brakeOffX)
+            .putFloat("set_off_brake_y", brakeOffY)
+            .putFloat("set_off_nos_x", nosOffX)
+            .putFloat("set_off_nos_y", nosOffY)
+            .apply()
+    }
+
+    companion object {
+        fun loadFrom(prefs: SharedPreferences): GameSettings = GameSettings(
+            graphicsQuality = prefs.getInt("set_gfx", 2).coerceIn(0, 2),
+            shadowsEnabled = prefs.getBoolean("set_shadows", true),
+            hapticsEnabled = prefs.getBoolean("set_haptics", true),
+            soundMuted = prefs.getBoolean("set_muted", false),
+            buttonScale = prefs.getFloat("set_btn_scale", 1.22f).coerceIn(0.85f, 1.50f),
+            buttonOpacity = prefs.getFloat("set_btn_alpha", 0.94f).coerceIn(0.45f, 1.0f),
+            leftHanded = prefs.getBoolean("set_left_hand", false),
+            steerOffX = prefs.getFloat("set_off_steer_x", 0f),
+            steerOffY = prefs.getFloat("set_off_steer_y", 0f),
+            gasOffX = prefs.getFloat("set_off_gas_x", 0f),
+            gasOffY = prefs.getFloat("set_off_gas_y", 0f),
+            brakeOffX = prefs.getFloat("set_off_brake_x", 0f),
+            brakeOffY = prefs.getFloat("set_off_brake_y", 0f),
+            nosOffX = prefs.getFloat("set_off_nos_x", 0f),
+            nosOffY = prefs.getFloat("set_off_nos_y", 0f)
+        )
+    }
+}
+
 fun intToR(c: Int): Float = ((c shr 16) and 0xFF) / 255f
 fun intToG(c: Int): Float = ((c shr 8) and 0xFF) / 255f
 fun intToB(c: Int): Float = (c and 0xFF) / 255f
